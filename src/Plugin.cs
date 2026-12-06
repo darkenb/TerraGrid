@@ -15,7 +15,7 @@ namespace BUG_TerraGrid;
 [BepInIncompatibility("ExcelDsp.Painter")]   // changes the same foundation tool hook; both at once would fight over it
 public class Plugin : BaseUnityPlugin
 {
-    public const string Guid = "bug.dsp.terragrid", Name = "BUG_TerraGrid", Version = "1.0.2";
+    public const string Guid = "bug.dsp.terragrid", Name = "BUG_TerraGrid", Version = "1.0.3";
     internal static ManualLogSource? Log;
     private Harmony? _harmony;
     private ConfigEntry<bool>? _levels;

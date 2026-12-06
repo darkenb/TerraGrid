@@ -124,9 +124,6 @@ internal static class GameReform
             TopUp(player, brush.Item.ID, tool.cursorPointCount - player.inhandItemCount);
             if (NativeCount(player, brush.Item.ID) + player.inhandItemCount < tool.cursorPointCount)
             { UIRealtimeTip.Popup(Text.LackOfItem, true, 1); return false; }
-            // After the item check, so a refused block leaves its terrain as it was; released points change the soil cost.
-            if (LockedLevels.Release(tool.planet, tool.cursorPoints, tool.cursorPointCount, tool.reformCenterPoint) > 0)
-            { cost = 0; gain = 0; Compute(tool, radius, ref cost, ref gain); }
             CopyPackage(tool);
             int sandNeed = tool.GetNeedSandCountByInc(brush.Item.ID, tool.cursorPointCount, cost, gain);
             if (GameMain.data.history.HasFeatureKey(1100001) && GameMain.sandboxToolsEnabled) sandNeed = 0;

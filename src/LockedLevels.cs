@@ -1,3 +1,5 @@
+using HarmonyLib;
+using System;
 using UnityEngine;
 
 namespace BUG_TerraGrid;
@@ -6,7 +8,9 @@ namespace BUG_TerraGrid;
 /// <remarks>On planets that build by height (<see cref="PlanetData.levelized"/>) every terrain point keeps the level (plane,
 /// 1.33 m each) of the brush that first flattened it fully. Native flatten skips points that are already fully flattened, so
 /// such a point never comes down again: a patch once painted on a hilltop stays a step above the foundation around it.
-/// Restoring the terrain first fixes it by hand; this does the same for just those points under the block.</remarks>
+/// Restoring the terrain first fixes it by hand; this does the same for just those points under the brush.
+/// Hooked on the game's own flatten, after its item and soil checks, so the game's brush and area painting both use it.</remarks>
+[HarmonyPatch]
 internal static class LockedLevels
 {
     internal static bool Enabled { get; set; }
@@ -48,5 +52,29 @@ internal static class LockedLevels
         }
         Released += released;
         return released;
+    }
+
+    /// <summary>The foundation tool whose flatten is running, so the flatten hook knows the brush points</summary>
+    [ThreadStatic] private static BuildTool_Reform? _tool;
+
+    [HarmonyPrefix, HarmonyPatch(typeof(BuildTool_Reform), "DoFlattenExecute")]
+    private static void Enter(BuildTool_Reform __instance) => _tool = __instance;
+
+    [HarmonyFinalizer, HarmonyPatch(typeof(BuildTool_Reform), "DoFlattenExecute")]
+    private static void Leave() => _tool = null;
+
+    /// <summary>Release locked points under the brush, then recount the level changes so native flatten lays them again</summary>
+    /// <remarks>Native compute leaves fully flattened points out of its level changes, so flatten never sees them otherwise.
+    /// The pit-clearing circle flattens around another centre and is left alone.</remarks>
+    [HarmonyPrefix, HarmonyPatch(typeof(PlanetFactory), nameof(PlanetFactory.FlattenTerrainReform))]
+    private static void BeforeFlatten(PlanetFactory __instance, Vector3 center, float radius, float fade0)
+    {
+        BuildTool_Reform? tool = _tool;
+        if (!Enabled || tool == null || center != tool.reformCenterPoint) return;
+        int released = Release(__instance.planet, tool.cursorPoints, tool.cursorPointCount, center);
+        if (released == 0) return;
+        int cost = 0, gain = 0;
+        __instance.ComputeFlattenTerrainReform(tool.cursorPoints, center, radius, tool.cursorPointCount, ref cost, ref gain, fade0);
+        if (PaintJob.Current == null) { Plugin.Log?.LogInfo($"Locked terrain levels released: {released} points"); Released = 0; }
     }
 }
