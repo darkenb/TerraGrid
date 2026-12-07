@@ -41,6 +41,8 @@ internal static class PlanetRefresh
 
     internal static bool Pending => _heightmap != null || _land != null;
 
+    internal static void Discard() { _heightmap = null; _land = null; }
+
     /// <summary>Run the held-back refreshes; unless <paramref name="now"/>, at most twice a second</summary>
     internal static void Flush(bool now)
     {
@@ -48,7 +50,9 @@ internal static class PlanetRefresh
         _flushedAt = Time.unscaledTime;
         PlanetFactory? factory = _heightmap; PlanetData? planet = _land;
         _heightmap = null; _land = null;
-        if (factory != null && GameMain.isRunning) factory.RenderLocalPlanetHeightmap();
-        if (planet != null) PlanetAlgorithm.CalcLandPercent(planet);
+        if (factory != null && GameMain.isRunning && factory.planet?.data != null && ReferenceEquals(factory.planet.factory, factory))
+            factory.RenderLocalPlanetHeightmap();
+        if (planet != null && (planet.type == EPlanetType.Gas || planet.data != null))
+            PlanetAlgorithm.CalcLandPercent(planet);
     }
 }

@@ -77,8 +77,11 @@ internal static class GameReform
         {
             if (brush.Item == null) return Text.SelectFoundation;
             int id = brush.Item.ID;
-            int available = ItemCount(player, id) + (player.inhandItemId == id ? player.inhandItemCount : 0);
-            if (available < items) return Text.LackOfItems(items, available);
+            if (!IsArchitectMode())
+            {
+                int available = ItemCount(player, id) + (player.inhandItemId == id ? player.inhandItemCount : 0);
+                if (available < items) return Text.LackOfItems(items, available);
+            }
             sand = WithHandGuard(player, id, () =>
             {
                 CopyPackage(tool);
@@ -131,18 +134,51 @@ internal static class GameReform
         });
     });
 
-    /// <summary>A delivery mod's replacement for the GetItemCount call in native <c>DoFlattenExecute</c>, or null</summary>
+    private static bool _deliveryChecked, _architectChecked;
+    private static Func<StorageComponent, int, int>? _deliveryCount;
+    private static FieldInfo? _architectField;
+    private static Vector3[] _scratchPoints = new Vector3[900];
+    private static int[] _scratchIndices = new int[900];
+
+    internal static void InvalidateDeliveryCache() { _deliveryChecked = false; _deliveryCount = null; }
+
+    private static bool IsArchitectMode()
+    {
+        if (!_architectChecked)
+        {
+            _architectChecked = true;
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var t = asm.GetType("DeliverySlotsTweaks.DeliveryPackagePatch", false);
+                if (t == null) continue;
+                _architectField = t.GetField("architectMode", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                break;
+            }
+        }
+        return _architectField != null && _architectField.FieldType == typeof(bool) && (bool)_architectField.GetValue(null);
+    }
+
+    /// <summary>A delivery mod's replacement for the GetItemCount call in native <c>DoFlattenExecute</c>, or null (cached)</summary>
     /// <remarks>DeliverySlotsTweaks (UseLogisticSlots) transpiles that call to a static <c>GetItemCount(StorageComponent, int)</c>
     /// that adds the mecha's logistic slots, and consumes from them too.</remarks>
-    private static MethodInfo? DeliveryCount() => Harmony.GetPatchInfo(Flatten)?.Transpilers
-        .Select(p => p.PatchMethod.DeclaringType?.GetMethod("GetItemCount", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(StorageComponent), typeof(int) }, null))
-        .FirstOrDefault(m => m != null && m.ReturnType == typeof(int));
+    private static Func<StorageComponent, int, int>? DeliveryCount()
+    {
+        if (!_deliveryChecked)
+        {
+            _deliveryChecked = true;
+            MethodInfo? m = Harmony.GetPatchInfo(Flatten)?.Transpilers
+                .Select(p => p.PatchMethod.DeclaringType?.GetMethod("GetItemCount", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(StorageComponent), typeof(int) }, null))
+                .FirstOrDefault(x => x != null && x.ReturnType == typeof(int));
+            _deliveryCount = m != null ? (Func<StorageComponent, int, int>)Delegate.CreateDelegate(typeof(Func<StorageComponent, int, int>), m) : null;
+        }
+        return _deliveryCount;
+    }
 
     /// <summary>Item count as native <c>DoFlattenExecute</c> sees it</summary>
     private static int NativeCount(Player player, int itemId)
     {
-        MethodInfo? count = DeliveryCount();
-        return count == null ? player.package.GetItemCount(itemId) : (int)count.Invoke(null, new object[] { player.package, itemId });
+        Func<StorageComponent, int, int>? count = DeliveryCount();
+        return count == null ? player.package.GetItemCount(itemId) : count(player.package, itemId);
     }
 
     /// <summary>Items available for painting: inventory plus the mecha's logistic slots, with or without a delivery mod</summary>
@@ -187,7 +223,7 @@ internal static class GameReform
     {
         Vector3 sum = Vector3.zero;
         foreach (Vector3 p in points) sum += p;
-        Vector3 center = sum.normalized * points[0].magnitude;
+        Vector3 center = sum.sqrMagnitude < 1e-8f ? points[0] : sum.normalized * points[0].magnitude;
         float reach = 0f;
         foreach (Vector3 p in points) reach = Math.Max(reach, (p - center).magnitude);
         radius = reach + Radius;
@@ -214,8 +250,9 @@ internal static class GameReform
         bool bury = tool.buryVeins; ItemProto item = tool.handItem;
         try
         {
-            tool.cursorPoints = new Vector3[100]; tool.cursorIndices = new int[100];
-            for (int i = 0; i < 100; i++) tool.cursorIndices[i] = -1;
+            Array.Clear(_scratchPoints, 0, _scratchPoints.Length);
+            for (int i = 0; i < _scratchIndices.Length; i++) _scratchIndices[i] = -1;
+            tool.cursorPoints = _scratchPoints; tool.cursorIndices = _scratchIndices;
             tool.brushSize = 1; Line.SetValue(tool, 0);
             tool.reformMode = brush.Mode; tool.brushColor = brush.Color; tool.brushType = brush.Type;
             tool.buryVeins = brush.Bury; tool.handItem = brush.Item!;

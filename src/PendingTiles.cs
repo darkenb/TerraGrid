@@ -68,6 +68,12 @@ internal static class PendingTiles
         Meshes.Clear();
     }
 
+    internal static void Dispose()
+    {
+        Clear();
+        if (_material != null) { UnityEngine.Object.Destroy(_material); _material = null; }
+    }
+
     private static bool Ready()
     {
         if (_material != null) return true;

@@ -71,10 +71,18 @@ internal static class LockedLevels
     {
         BuildTool_Reform? tool = _tool;
         if (!Enabled || tool == null || center != tool.reformCenterPoint) return;
+        int oldCost = 0, oldGain = 0;
+        __instance.ComputeFlattenTerrainReform(tool.cursorPoints, center, radius, tool.cursorPointCount, ref oldCost, ref oldGain, fade0);
         int released = Release(__instance.planet, tool.cursorPoints, tool.cursorPointCount, center);
         if (released == 0) return;
         int cost = 0, gain = 0;
         __instance.ComputeFlattenTerrainReform(tool.cursorPoints, center, radius, tool.cursorPointCount, ref cost, ref gain, fade0);
+        bool freeSoil = GameMain.data?.history != null && GameMain.data.history.HasFeatureKey(1100001) && GameMain.sandboxToolsEnabled;
+        if (!freeSoil && tool.player != null)
+        {
+            long delta = (long)(cost - gain) - (long)(oldCost - oldGain);
+            if (delta != 0) tool.player.SetSandCount(Math.Max(0L, tool.player.sandCount - delta), ESandSource.Other);
+        }
         if (PaintJob.Current == null) { Plugin.Log?.LogInfo($"Locked terrain levels released: {released} points"); Released = 0; }
     }
 }

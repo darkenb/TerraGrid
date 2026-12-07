@@ -15,7 +15,7 @@ namespace BUG_TerraGrid;
 [BepInIncompatibility("ExcelDsp.Painter")]   // changes the same foundation tool hook; both at once would fight over it
 public class Plugin : BaseUnityPlugin
 {
-    public const string Guid = "bug.dsp.terragrid", Name = "BUG_TerraGrid", Version = "1.0.3";
+    public const string Guid = "bug.dsp.terragrid", Name = "BUG_TerraGrid", Version = "1.0.4";
     internal static ManualLogSource? Log;
     private Harmony? _harmony;
     private ConfigEntry<bool>? _levels;
@@ -34,7 +34,7 @@ public class Plugin : BaseUnityPlugin
         PaintJob.BlockSize = blockSize.Value;
         blockSize.SettingChanged += (_, _) => PaintJob.BlockSize = blockSize.Value;
         PendingTiles.Enabled = pending.Value;
-        pending.SettingChanged += (_, _) => PendingTiles.Enabled = pending.Value;
+        pending.SettingChanged += (_, _) => { PendingTiles.Enabled = pending.Value; if (!pending.Value) PendingTiles.Clear(); };
         _levels = Config.Bind("Painting", "FixLockedLevels", false, "On planets that build by height, foundation that was once laid a level higher (for example on a hilltop) stays a step above the rest, and painting over it does not bring it down. When on, painting lowers such spots to the new foundation. Off keeps terraces built on purpose");
         LockedLevels.Enabled = _levels.Value;
         _levels.SettingChanged += (_, _) => LockedLevels.Enabled = _levels.Value;
@@ -47,33 +47,40 @@ public class Plugin : BaseUnityPlugin
     public void OnDestroy()
     {
         AreaTool.On = false;
+        PaintJob.AbortUnload();
+        PendingTiles.Dispose();
         _harmony?.UnpatchSelf();
         _harmony = null;
     }
 
     public void Update()
     {
-        // Shift combinations first, so Ctrl+Shift+D does not also count as Ctrl+D.
-        if (_cancelKey!.Value.IsDown()) PaintJob.Cancel();
-        else if (_areaKey!.Value.IsDown())
+        bool canUseKeys = GameMain.isRunning && !GameMain.isLoading && !GameMain.isPaused && !DSPGame.IsMenuDemo
+            && !VFInput.inputing && GameMain.mainPlayer != null;
+        if (canUseKeys)
         {
-            AreaTool.On = !AreaTool.On;
-            if (!AreaTool.On) CloseTool();
-            UIRealtimeTip.Popup(Text.Mode(AreaTool.On), false);
-        }
-        if (_pauseKey!.Value.IsDown())
-        {
-            if (PaintJob.Current != null) { PaintJob.Paused = !PaintJob.Paused; UIRealtimeTip.Popup(Text.Paused(PaintJob.Paused), false); }
-        }
-        else if (_levelsKey!.Value.IsDown())
-        {
-            _levels!.Value = !_levels.Value;   // saved to the config; SettingChanged updates LockedLevels
-            UIRealtimeTip.Popup(Text.FixLevels(_levels.Value), false);
-        }
-        else if (_wayKey!.Value.IsDown() && AreaTool.On)
-        {
-            AreaTool.ShortWay = !AreaTool.ShortWay;
-            UIRealtimeTip.Popup(Text.Way(AreaTool.ShortWay), false);
+            // Shift combinations first, so Ctrl+Shift+D does not also count as Ctrl+D.
+            if (_cancelKey!.Value.IsDown()) PaintJob.Cancel();
+            else if (_areaKey!.Value.IsDown())
+            {
+                AreaTool.On = !AreaTool.On;
+                if (!AreaTool.On) CloseTool();
+                UIRealtimeTip.Popup(Text.Mode(AreaTool.On), false);
+            }
+            if (_pauseKey!.Value.IsDown())
+            {
+                if (PaintJob.Current != null) { PaintJob.Paused = !PaintJob.Paused; UIRealtimeTip.Popup(Text.Paused(PaintJob.Paused), false); }
+            }
+            else if (_levelsKey!.Value.IsDown())
+            {
+                _levels!.Value = !_levels.Value;   // saved to the config; SettingChanged updates LockedLevels
+                UIRealtimeTip.Popup(Text.FixLevels(_levels.Value), false);
+            }
+            else if (_wayKey!.Value.IsDown() && AreaTool.On)
+            {
+                AreaTool.ShortWay = !AreaTool.ShortWay;
+                UIRealtimeTip.Popup(Text.Way(AreaTool.ShortWay), false);
+            }
         }
         PaintJob.Tick();
     }

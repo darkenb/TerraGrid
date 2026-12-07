@@ -15,6 +15,7 @@ internal sealed class PaintJob
     public static int BlockSize { get; set; } = 12;
 
     public readonly PlanetFactory Factory;
+    private readonly GameData? _gameData;
     /// <summary>Blocks still to paint; the centre and brush of each are at the same index</summary>
     public readonly List<List<Vector3>> Blocks = new();
     public readonly List<Vector3> Centers = new();
@@ -22,7 +23,7 @@ internal sealed class PaintJob
     public int Total, Done;
     private bool _waiting;
 
-    public PaintJob(PlanetFactory factory) => Factory = factory;
+    public PaintJob(PlanetFactory factory) { Factory = factory; _gameData = GameMain.data; }
 
     /// <summary>Add an area; its tiles leave older pending blocks, so where areas overlap the newest brush wins</summary>
     /// <remarks>Tile points come from integer grid positions, so the same tile always gives the same vector.</remarks>
@@ -63,6 +64,7 @@ internal sealed class PaintJob
 
         List<List<Vector3>> blocks = Split(points, keys);
         if (Current != null && ReferenceEquals(Current.Factory, tool.factory)) { Current.Add(brush, blocks, points.Count); Tick(); return true; }
+        if (Current != null) PendingTiles.Clear();
         Current = new PaintJob(tool.factory);
         Current.Add(brush, blocks, points.Count);
         tool.player.ClearOrders();
@@ -93,7 +95,9 @@ internal sealed class PaintJob
         PaintJob? job = Current;
         if (job == null) return;
         Player player = GameMain.mainPlayer;
-        if (GameMain.data == null || player == null) { Stop(false, null); return; }
+        if (!GameMain.isRunning || GameMain.isLoading || GameMain.data == null || player == null
+            || (_gameDataChanged(job)) || job.Factory?.planet == null || !ReferenceEquals(job.Factory.planet.factory, job.Factory) || job.Factory.planet.data == null)
+        { AbortUnload(); return; }
         PendingTiles.Draw(job.Factory.planet, job.Blocks);
         PlanetRefresh.Flush(false);
         if (GameMain.isPaused || Paused) return;
@@ -123,7 +127,17 @@ internal sealed class PaintJob
         { Stop(true, Text.Failed); Plugin.Log?.LogError(error); }
     }
 
+    private static bool _gameDataChanged(PaintJob job) => job._gameData != null && !ReferenceEquals(job._gameData, GameMain.data);
+
     public static void Cancel() { if (Current != null) Stop(true, Text.Cancelled); }
+
+    internal static void AbortUnload()
+    {
+        Current = null; Paused = false;
+        PendingTiles.Clear();
+        PlanetRefresh.Discard();
+        LockedLevels.Released = 0;
+    }
 
     private static void Stop(bool notify, string? message)
     {

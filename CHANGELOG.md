@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.4
+
+- Guarded all 5 hotkeys (`Ctrl+D/P/L`, `Ctrl+Shift+D/P`) behind `isRunning && !isLoading && !isPaused && !IsMenuDemo && !VFInput.inputing` so typing in text boxes or sitting in the main menu never triggers actions or rewrites config.
+- Prevented `Flush(true)` on unloaded/freed factories during direct Save A → Save B loads (`AbortUnload` + `PlanetRefresh.Discard()` + `factory.planet.data` checks).
+- Freed GPU meshes/materials on `OnDestroy()`, when `ShowPendingTiles` is turned off, and when starting a job on a different factory.
+- Added `DeliverySlotsTweaks` `architectMode` detection in `Measure()` so architect mode is no longer blocked past 999 tiles.
+- Accounted for the extra soil cost/gain delta when `FixLockedLevels` releases locked terrain points (outside sandbox free-soil mode).
+- Cached `DeliveryCount()` delegate lookup, reused 900-slot `WithBrush` scratch arrays (eliminating per-block reallocations with larger brushes), skipped `AreaTool.Show` buffer copy when the tile key is unchanged, and guarded `GameReform.Center` against antipodal cancellation.
+
 ## 1.0.3
 
 - `FixLockedLevels` now also works with the game's own foundation brush, not only with area painting. Before, a locked spot could only be lowered by restoring the terrain first.
