@@ -19,7 +19,7 @@ internal static class AreaTool
     private static Vector3[] _points = new Vector3[400];
     private static int[] _indices = new int[400];
     private static Vector3? _corner;
-    private static bool _on, _dirty = true;
+    private static bool _on;
     private static (PlanetData?, long, long, bool) _lastKey;
 
     public static bool On { get => _on; set { if (!value) Release(); _on = value; } }
@@ -47,13 +47,7 @@ internal static class AreaTool
             _tool = tool; _savedPoints = tool.cursorPoints; _savedIndices = tool.cursorIndices; _savedSize = _shownSize = tool.brushSize;
         }
         if (tool.brushSize != _shownSize) _savedSize = tool.brushSize;   // set by another mod (Galactic Scale's size buttons): keep it for later
-        // The area only changes when a corner moves to another tile: a large area is not rebuilt every frame.
-        int segment = tool.planet.aux.mainGrid.segment;
-        var key = (tool.planet, AreaGrid.TileKey(segment, _corner ?? cursor), AreaGrid.TileKey(segment, cursor), ShortWay);
-        if (!key.Equals(_lastKey)) { Area.Select(tool.planet, _corner ?? cursor, cursor, ShortWay); _lastKey = key; _dirty = true; }
-        int count = Area.Points.Count;
-        if (_dirty || !ReferenceEquals(tool.cursorPoints, _points) || tool.cursorPointCount != count)
-            Show(tool, count, count > 0 ? Area.Points[count / 2] : cursor);
+        int count = Track(tool, cursor);
 
         string text = _corner.HasValue ? Text.Selected(Area.ColumnCount, Area.RowCount, count) : Text.SelectStart;
         if (!ShortWay) text += " — " + Text.LongPath;
@@ -68,6 +62,19 @@ internal static class AreaTool
         if (PaintJob.Start(tool, Area, Brush.Capture(tool))) _corner = null;
     }
 
+    /// <summary>Follow the cursor and show the area; returns its tile count</summary>
+    private static int Track(BuildTool_Reform tool, Vector3 cursor)
+    {
+        // The area only changes when a corner moves to another tile: a large area is not rebuilt every frame.
+        int segment = tool.planet.aux.mainGrid.segment;
+        var key = (tool.planet, AreaGrid.TileKey(segment, _corner ?? cursor), AreaGrid.TileKey(segment, cursor), ShortWay);
+        if (!key.Equals(_lastKey)) { Area.Select(tool.planet, _corner ?? cursor, cursor, ShortWay); _lastKey = key; }
+        int count = Area.Points.Count;
+        // Every tick, also for an unchanged area: the game clears both buffers and the centre before each one.
+        Show(tool, count, count > 0 ? Area.Points[count / 2] : cursor);
+        return count;
+    }
+
     /// <summary>Put the area in the tool's cursor buffers, as a square brush of at least <paramref name="count"/> slots</summary>
     private static void Show(BuildTool_Reform tool, int count, Vector3 center)
     {
@@ -78,14 +85,12 @@ internal static class AreaTool
         for (int i = count; i < slots; i++) _indices[i] = -1;
         tool.cursorPoints = _points; tool.cursorIndices = _indices;
         tool.cursorPointCount = count; tool.brushSize = _shownSize = side; tool.reformCenterPoint = center;
-        _dirty = false;
     }
 
     /// <summary>Give the tool its own buffers and brush size back; a running paint job continues</summary>
     private static void Release()
     {
         _corner = null;
-        _dirty = true;
         if (_tool != null)
         {
             _tool.cursorPoints = _savedPoints!; _tool.cursorIndices = _savedIndices!;

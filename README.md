@@ -18,7 +18,7 @@ The cursor shows the size of the area (columns × rows and the tile count) befor
 | Ctrl+Shift+D | Cancel the painting in progress |
 | Ctrl+L | Fix locked levels on or off (see below) |
 
-All keys can be changed in the config file (`bug.dsp.terragrid.cfg`).
+All keys can be changed in the config file (`bug.dsp.terragrid.cfg`). `Language` there sets the language of the messages: `English` (default), `Chinese` or `Turkish`.
 
 ## How painting works
 

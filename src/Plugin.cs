@@ -15,7 +15,7 @@ namespace BUG_TerraGrid;
 [BepInIncompatibility("ExcelDsp.Painter")]   // changes the same foundation tool hook; both at once would fight over it
 public class Plugin : BaseUnityPlugin
 {
-    public const string Guid = "bug.dsp.terragrid", Name = "BUG_TerraGrid", Version = "1.0.4";
+    public const string Guid = "bug.dsp.terragrid", Name = "BUG_TerraGrid", Version = "1.0.5";
     internal static ManualLogSource? Log;
     private Harmony? _harmony;
     private ConfigEntry<bool>? _levels;
@@ -24,6 +24,9 @@ public class Plugin : BaseUnityPlugin
     public void Awake()
     {
         Log = Logger;
+        var language = Config.Bind("General", "Language", Language.English, "Language of the mod's messages: English, Chinese or Turkish");
+        Lang.Current = language.Value;
+        language.SettingChanged += (_, _) => Lang.Current = language.Value;
         _areaKey = Config.Bind("Keys", "AreaMode", KeyboardShortcut.Deserialize("D + LeftControl"), "Turn area mode of the foundation tool on or off (off also closes the tool)");
         _wayKey = Config.Bind("Keys", "LongWayAround", KeyboardShortcut.Deserialize("P + LeftControl"), "Between the two corners, go the short way or the long way around the planet");
         _cancelKey = Config.Bind("Keys", "Cancel", KeyboardShortcut.Deserialize("D + LeftControl + LeftShift"), "Cancel the painting in progress");
